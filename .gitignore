@@ -1,0 +1,44 @@
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+htmlcov/
+.coverage
+coverage.xml
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+
+# Backend runtime data
+backend/data/uploads/*
+!backend/data/uploads/.gitkeep
+
+# Frontend
+node_modules/
+frontend/dist
+*.tsbuildinfo
+.vite/
+vite.config.ts.timestamp-*.mjs
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE (local settings only)
+.vscode/
+.idea/
