@@ -14,7 +14,8 @@ const tabs: { id: AppTab; label: string; icon: React.ReactNode; permission?: boo
 
 export function Header() {
   const { me } = useAuth();
-  const { canManageUsers, canViewObservability, canManageHandoff } = usePermissions();
+  const { canManageUsers, canViewKnowledge, canViewObservability, canManageHandoff } =
+    usePermissions();
   const { tab, setTab } = useApp();
 
   if (!me) return null;
@@ -39,6 +40,7 @@ export function Header() {
       <nav className="app-nav">
         {tabs.map((item) => {
           if (item.id === "users" && !canManageUsers) return null;
+          if (item.id === "knowledge" && !canViewKnowledge) return null;
           if (item.id === "agent-runs" && !canViewObservability) return null;
           if (item.id === "handoff" && !canManageHandoff) return null;
           return (

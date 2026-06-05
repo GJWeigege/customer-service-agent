@@ -56,7 +56,6 @@ export type UserProfile = {
 export type KnowledgeDocument = {
   id: string;
   title: string;
-  source_path: string;
   status: string;
   created_at: string;
   updated_at: string;

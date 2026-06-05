@@ -1,12 +1,21 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.permissions import ROLE_PERMISSIONS, get_permissions_for_role, list_roles, resolve_user_permissions
+from app.auth.permissions import (
+    ROLE_PERMISSIONS,
+    get_permissions_for_role,
+    list_roles,
+    resolve_user_permissions,
+    validate_custom_permissions,
+)
 from app.auth.security import create_access_token, hash_password, verify_password
+from app.core.config import get_settings
 from app.core.deps import get_current_user, get_db, require_permissions
+from app.core.login_lockout import login_lockout
+from app.core.rate_limit import BOOTSTRAP_RATE, LOGIN_RATE, enforce_rate_limit
 from app.db.models import User
 from app.schemas.auth import (
     CreateUserRequest,
@@ -34,12 +43,18 @@ def to_user_profile(user: User) -> UserProfile:
 
 
 @router.get("/permissions", response_model=PermissionMatrixResponse)
-async def permission_matrix() -> PermissionMatrixResponse:
+async def permission_matrix(_: User = Depends(get_current_user)) -> PermissionMatrixResponse:
     return PermissionMatrixResponse(roles={role: sorted(perms) for role, perms in ROLE_PERMISSIONS.items()})
 
 
 @router.post("/bootstrap", response_model=TokenResponse)
-async def bootstrap_admin(request: CreateUserRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
+async def bootstrap_admin(
+    request: CreateUserRequest,
+    http_request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> TokenResponse:
+    enforce_rate_limit(http_request, BOOTSTRAP_RATE, scope="auth_bootstrap")
+    await db.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": 839201})
     total = await db.scalar(select(func.count()).select_from(User))
     if total and total > 0:
         raise HTTPException(status_code=400, detail="系统已初始化，请使用管理员账号创建用户。")
@@ -63,14 +78,30 @@ async def bootstrap_admin(request: CreateUserRequest, db: AsyncSession = Depends
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
+async def login(
+    request: LoginRequest,
+    http_request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> TokenResponse:
+    settings = get_settings()
+    enforce_rate_limit(http_request, LOGIN_RATE, scope="auth_login")
+    login_lockout.check_allowed(
+        request.username,
+        max_attempts=settings.login_lockout_max_attempts,
+        window_seconds=settings.login_lockout_window_seconds,
+    )
     stmt = select(User).where(User.username == request.username)
     user = await db.scalar(stmt)
     if user is None or not verify_password(request.password, user.password_hash, user.password_salt):
+        login_lockout.record_failure(
+            request.username,
+            window_seconds=settings.login_lockout_window_seconds,
+        )
         raise HTTPException(status_code=401, detail="用户名或密码错误。")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="用户已被禁用。")
 
+    login_lockout.record_success(request.username)
     token = create_access_token({"sub": str(user.id), "role": user.role})
     return TokenResponse(access_token=token, user=to_user_profile(user))
 
@@ -101,13 +132,18 @@ async def create_user(
     if exists:
         raise HTTPException(status_code=400, detail="用户名已存在。")
 
+    try:
+        custom_permissions = validate_custom_permissions(request.custom_permissions)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     password_hash, password_salt = hash_password(request.password)
     user = User(
         username=request.username,
         password_hash=password_hash,
         password_salt=password_salt,
         role=request.role,
-        custom_permissions=request.custom_permissions,
+        custom_permissions=custom_permissions,
         is_active=True,
     )
     db.add(user)
@@ -132,7 +168,10 @@ async def update_user(
             raise HTTPException(status_code=400, detail=f"role 必须是: {', '.join(list_roles())}")
         user.role = request.role
     if request.custom_permissions is not None:
-        user.custom_permissions = request.custom_permissions
+        try:
+            user.custom_permissions = validate_custom_permissions(request.custom_permissions)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     if request.is_active is not None:
         user.is_active = request.is_active
 

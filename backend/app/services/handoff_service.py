@@ -96,22 +96,29 @@ class HandoffService:
         return waiting + active
 
     async def claim(self, db: AsyncSession, session: ChatSession, agent_user_id: str) -> ChatSession:
-        if session.status != "waiting_human":
+        locked = (
+            await db.scalars(
+                select(ChatSession).where(ChatSession.id == session.id).with_for_update()
+            )
+        ).first()
+        if locked is None:
+            raise HTTPException(status_code=404, detail="会话不存在。")
+        if locked.status != "waiting_human":
             raise HTTPException(status_code=400, detail="该会话不在待接入队列中。")
-        session.status = "human_active"
-        session.assigned_agent_id = agent_user_id
-        self.touch_session(session)
+        locked.status = "human_active"
+        locked.assigned_agent_id = agent_user_id
+        self.touch_session(locked)
         db.add(
             ChatMessage(
-                session_id=session.id,
+                session_id=locked.id,
                 role="system",
                 content="人工客服已接入，请问有什么可以帮您？",
                 human_agent_id=agent_user_id,
             )
         )
         await db.commit()
-        await db.refresh(session)
-        return session
+        await db.refresh(locked)
+        return locked
 
     async def human_reply(
         self,

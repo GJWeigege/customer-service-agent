@@ -69,7 +69,12 @@ copy .env.example .env
 
 在 `backend/.env` 中至少填写：
 - `DASHSCOPE_API_KEY`
-- `AUTH_SECRET_KEY`（生产环境请替换为强随机值）
+- `AUTH_SECRET_KEY`（生产环境请替换为强随机值，长度 ≥ 32）
+
+生产部署时还需设置：
+- `APP_ENV=production`（非 `dev`/`test` 时启用密钥与 CORS 校验）
+- `CORS_ORIGINS`：前端实际访问域名，逗号分隔（如 `https://cs.example.com`）
+- `MAX_UPLOAD_BYTES`、`DB_POOL_SIZE`、`DB_MAX_OVERFLOW` 可按流量调整
 
 ### 2.3 安装前端依赖
 
@@ -162,7 +167,7 @@ npm run dev
 ### Observability（管理员）
 - `GET /observability/runs`：Agent 运行列表
 - `GET /observability/runs/{run_id}`：运行详情（含 timeline）
-- `GET /observability/metrics/agent-summary`：运行指标摘要
+- `GET /observability/metrics/agent-summary`：运行指标摘要（`p95_latency_ms` 仅统计延迟非空的运行）
 
 ### 环境变量（Agent / Memory）
 
@@ -181,8 +186,10 @@ npm run dev
 
 ```bash
 cd backend
+python -m pytest tests/ -q
 python -m compileall app
 
 cd ../frontend
+npm run lint
 npm run build
 ```

@@ -10,10 +10,9 @@ from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
 from app.api.knowledge import router as knowledge_router
 from app.api.observability import router as observability_router
-from app.auth.permissions import ROLE_PERMISSIONS
 from app.core.config import get_settings
 from app.core.logging_config import setup_logging
-from app.core.middleware import TraceMiddleware
+from app.core.middleware import SecurityHeadersMiddleware, TraceMiddleware
 from app.db.migrations import run_migrations
 from app.db.seed_tickets import seed_mock_tickets
 from app.db.session import AsyncSessionLocal, engine
@@ -22,26 +21,40 @@ settings = get_settings()
 setup_logging()
 logger = logging.getLogger(__name__)
 
+_LEGACY_ADMIN_PERMS = ("observability:read", "handoff:manage", "feedback:write")
+
+
 async def _sync_admin_permissions(conn) -> None:
-    admin_perms = sorted(ROLE_PERMISSIONS["admin"])
-    for required in ("observability:read", "handoff:manage", "feedback:write"):
+    """为旧库管理员合并缺失权限，不覆盖其已有 custom_permissions。"""
+    rows = (
+        await conn.execute(
+            text("SELECT id, custom_permissions FROM users WHERE role = 'admin'")
+        )
+    ).mappings().all()
+    for row in rows:
+        current = set(row["custom_permissions"] or [])
+        missing = [perm for perm in _LEGACY_ADMIN_PERMS if perm not in current]
+        if not missing:
+            continue
+        merged = sorted(current | set(missing))
         await conn.execute(
             text(
                 """
                 UPDATE users
                 SET custom_permissions = CAST(:perms AS jsonb)
-                WHERE role = 'admin'
-                  AND (custom_permissions IS NULL
-                       OR custom_permissions = '[]'::jsonb
-                       OR NOT custom_permissions ? :required)
+                WHERE id = :user_id
                 """
             ),
-            {"perms": json.dumps(admin_perms), "required": required},
+            {"perms": json.dumps(merged), "user_id": row["id"]},
         )
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    settings.validate_auth_secret_for_env()
+    settings.validate_cors_origins_for_env()
+    if not settings.cors_origin_list():
+        logger.warning("CORS_ORIGINS 为空，浏览器跨域请求将被拒绝。")
     await run_migrations()
     async with engine.begin() as conn:
         await _sync_admin_permissions(conn)
@@ -54,11 +67,21 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title=settings.app_name, version="0.3.0", lifespan=lifespan)
+_deployed = settings.is_deployed_env()
+
+app = FastAPI(
+    title=settings.app_name,
+    version="0.3.0",
+    lifespan=lifespan,
+    docs_url=None if _deployed else "/docs",
+    redoc_url=None if _deployed else "/redoc",
+    openapi_url=None if _deployed else "/openapi.json",
+)
 app.add_middleware(TraceMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_origin_list(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -77,11 +100,14 @@ async def healthz() -> dict:
             await conn.execute(text("SELECT 1"))
     except Exception:
         db_ok = False
-    return {
-        "status": "ok" if db_ok else "degraded",
-        "env": settings.app_env,
-        "db_ok": db_ok,
-        "agent_enabled": settings.agent_enabled,
-        "business_tools_enabled": settings.business_tools_enabled,
-        "rag_hybrid_enabled": settings.rag_hybrid_enabled,
-    }
+    status = "ok" if db_ok else "degraded"
+    if settings.app_env in ("dev", "test"):
+        return {
+            "status": status,
+            "env": settings.app_env,
+            "db_ok": db_ok,
+            "agent_enabled": settings.agent_enabled,
+            "business_tools_enabled": settings.business_tools_enabled,
+            "rag_hybrid_enabled": settings.rag_hybrid_enabled,
+        }
+    return {"status": status}

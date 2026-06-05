@@ -13,6 +13,7 @@ type SidebarProps = {
   onRefresh: () => void;
   onRename: (id: string) => void;
   onDelete: (id: string) => void;
+  canSendChat: boolean;
 };
 
 export function Sidebar({
@@ -23,6 +24,7 @@ export function Sidebar({
   onRefresh,
   onRename,
   onDelete,
+  canSendChat,
 }: SidebarProps) {
   const { logout } = useAuth();
   const { canManageOwnSession, canManageAllSession } = usePermissions();
@@ -45,9 +47,11 @@ export function Sidebar({
         </div>
       </div>
 
-      <Button variant="primary" className="sidebar__new-btn" onClick={onNew}>
-        + 新会话
-      </Button>
+      {canSendChat ? (
+        <Button variant="primary" className="sidebar__new-btn" onClick={onNew}>
+          + 新会话
+        </Button>
+      ) : null}
 
       <ul className="session-list">
         {sessions.length === 0 ? (

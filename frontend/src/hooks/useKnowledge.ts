@@ -6,19 +6,19 @@ import type { KnowledgeDocument } from "../types";
 
 export function useKnowledge() {
   const { token } = useAuth();
-  const { canManageKnowledge, canReindexKnowledge } = usePermissions();
+  const { canViewKnowledge, canManageKnowledge, canReindexKnowledge } = usePermissions();
   const { setError } = useApp();
   const [knowledgeDocs, setKnowledgeDocs] = useState<KnowledgeDocument[]>([]);
   const [uploadStatus, setUploadStatus] = useState("");
 
   const loadKnowledgeDocs = useCallback(async () => {
-    if (!token || (!canManageKnowledge && !canReindexKnowledge)) return;
+    if (!token || !canViewKnowledge) return;
     try {
       setKnowledgeDocs(await listKnowledgeDocuments(token));
     } catch (err) {
       setError((err as Error).message);
     }
-  }, [token, canManageKnowledge, canReindexKnowledge, setError]);
+  }, [token, canViewKnowledge, setError]);
 
   useEffect(() => {
     void loadKnowledgeDocs();

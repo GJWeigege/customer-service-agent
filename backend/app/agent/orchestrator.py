@@ -13,6 +13,7 @@ from app.agent.tools.business import CreateTicketTool, OrderLookupTool
 from app.agent.tools.knowledge import KnowledgeSearchTool
 from app.agent.tools.registry import ToolRegistry
 from app.core.config import get_settings
+from app.core.errors import PUBLIC_ERROR_MESSAGE
 from app.core.trace import get_trace_id
 from app.db.models import ChatMessage, ChatSession
 from app.llm.dashscope_client import DashScopeClient, StreamDone, ToolCallComplete
@@ -376,7 +377,7 @@ class AgentOrchestrator:
                 total_latency_ms=int((time.perf_counter() - start) * 1000),
             )
             await db.commit()
-            yield {"type": "error", "message": str(exc), "trace_id": trace_id}
+            yield {"type": "error", "message": PUBLIC_ERROR_MESSAGE, "trace_id": trace_id}
             return
         except Exception as exc:
             logger.exception("agent_stream_failed")
@@ -389,7 +390,7 @@ class AgentOrchestrator:
                 total_latency_ms=int((time.perf_counter() - start) * 1000),
             )
             await db.commit()
-            yield {"type": "error", "message": str(exc), "trace_id": trace_id}
+            yield {"type": "error", "message": PUBLIC_ERROR_MESSAGE, "trace_id": trace_id}
             return
 
         if not assistant_content.strip():

@@ -1,5 +1,7 @@
+import { useEffect } from "react";
 import { useAuth, usePermissions } from "../contexts/AuthContext";
 import { useApp } from "../contexts/AppContext";
+import type { AppTab } from "../types";
 import { useSessions } from "../hooks/useSessions";
 import { Header } from "../components/layout/Header";
 import { Sidebar } from "../components/layout/Sidebar";
@@ -11,9 +13,23 @@ import { HandoffPage } from "../pages/HandoffPage";
 
 export function MainLayout() {
   const { me } = useAuth();
-  const { canManageUsers, canSendChat, canManageHandoff } = usePermissions();
-  const { tab, error, clearError } = useApp();
+  const { canManageUsers, canSendChat, canManageHandoff, canViewKnowledge, canViewObservability } =
+    usePermissions();
+  const { tab, setTab, error, clearError } = useApp();
   const chat = useSessions();
+
+  useEffect(() => {
+    const tabAllowed: Record<AppTab, boolean> = {
+      chat: true,
+      knowledge: canViewKnowledge,
+      users: canManageUsers,
+      "agent-runs": canViewObservability,
+      handoff: canManageHandoff,
+    };
+    if (!tabAllowed[tab]) {
+      setTab("chat");
+    }
+  }, [tab, canViewKnowledge, canManageUsers, canViewObservability, canManageHandoff, setTab]);
 
   if (!me) return null;
 
@@ -27,6 +43,7 @@ export function MainLayout() {
         onRefresh={() => void chat.loadSessions()}
         onRename={(id) => void chat.rename(id)}
         onDelete={(id) => void chat.remove(id)}
+        canSendChat={canSendChat}
       />
 
       <main className="app-main">
@@ -34,9 +51,9 @@ export function MainLayout() {
 
         <div className="app-content">
           {tab === "chat" && <ChatPage chat={chat} canSendChat={canSendChat} />}
-          {tab === "knowledge" && <KnowledgePage />}
+          {tab === "knowledge" && canViewKnowledge && <KnowledgePage />}
           {tab === "users" && canManageUsers && <UsersPage />}
-          {tab === "agent-runs" && <AgentRunsPage />}
+          {tab === "agent-runs" && canViewObservability && <AgentRunsPage />}
           {tab === "handoff" && canManageHandoff && <HandoffPage />}
         </div>
 

@@ -27,8 +27,10 @@ export async function fetchMe(token: string): Promise<UserProfile> {
   return apiFetch(`${API_BASE}/auth/me`, { headers: buildHeaders(token) });
 }
 
-export async function fetchPermissionMatrix(): Promise<Record<string, string[]>> {
-  const data = await apiFetch<{ roles?: Record<string, string[]> }>(`${API_BASE}/auth/permissions`);
+export async function fetchPermissionMatrix(token: string): Promise<Record<string, string[]>> {
+  const data = await apiFetch<{ roles?: Record<string, string[]> }>(`${API_BASE}/auth/permissions`, {
+    headers: buildHeaders(token),
+  });
   return data.roles || {};
 }
 

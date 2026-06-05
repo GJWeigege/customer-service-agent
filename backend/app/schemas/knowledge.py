@@ -13,7 +13,6 @@ class KnowledgeUploadResponse(BaseModel):
 class KnowledgeDocumentItem(BaseModel):
     id: uuid.UUID
     title: str
-    source_path: str
     status: str
     created_at: datetime
     updated_at: datetime

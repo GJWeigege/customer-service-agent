@@ -24,6 +24,11 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
 }
 
 
+ALL_PERMISSIONS: frozenset[str] = frozenset(
+    permission for permissions in ROLE_PERMISSIONS.values() for permission in permissions
+)
+
+
 def list_roles() -> list[str]:
     return sorted(ROLE_PERMISSIONS.keys())
 
@@ -37,3 +42,12 @@ def resolve_user_permissions(role: str, custom_permissions: list[str] | None = N
     if custom_permissions:
         permissions.update(custom_permissions)
     return permissions
+
+
+def validate_custom_permissions(custom_permissions: list[str] | None) -> list[str] | None:
+    if custom_permissions is None:
+        return None
+    invalid = [item for item in custom_permissions if item not in ALL_PERMISSIONS]
+    if invalid:
+        raise ValueError(f"未知权限: {', '.join(sorted(set(invalid)))}")
+    return sorted(set(custom_permissions))

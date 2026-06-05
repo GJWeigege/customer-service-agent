@@ -2,6 +2,15 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+INSECURE_AUTH_SECRETS = frozenset(
+    {
+        "replace_this_for_production",
+        "replace_with_random_secret",
+    }
+)
+
+DEPLOYED_ENVS = frozenset({"production", "staging"})
+
 
 class Settings(BaseSettings):
     app_name: str = "customer-service-agent"
@@ -21,6 +30,15 @@ class Settings(BaseSettings):
     rag_top_k: int = 4
     rag_max_history: int = 8  # deprecated: use memory_max_turns
     upload_dir: str = "backend/data/uploads"
+    max_upload_bytes: int = 10 * 1024 * 1024
+
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    trusted_proxies: str = ""
+    rate_limit_max_keys: int = 10_000
+    login_lockout_max_attempts: int = 5
+    login_lockout_window_seconds: int = 900
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
 
     agent_enabled: bool = True
     agent_max_steps: int = 4
@@ -53,6 +71,32 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
+
+    def cors_origin_list(self) -> list[str]:
+        return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+
+    def trusted_proxy_set(self) -> frozenset[str]:
+        return frozenset(item.strip() for item in self.trusted_proxies.split(",") if item.strip())
+
+    def is_deployed_env(self) -> bool:
+        return self.app_env in DEPLOYED_ENVS
+
+    def validate_auth_secret_for_env(self) -> None:
+        if not self.is_deployed_env():
+            return
+        if self.auth_secret_key in INSECURE_AUTH_SECRETS:
+            raise ValueError(
+                "部署环境必须设置强随机 AUTH_SECRET_KEY，不能使用默认值。"
+            )
+        if len(self.auth_secret_key) < 32:
+            raise ValueError("部署环境 AUTH_SECRET_KEY 长度至少为 32 字符。")
+
+    def validate_cors_origins_for_env(self) -> None:
+        if self.cors_origin_list():
+            return
+        if not self.is_deployed_env():
+            return
+        raise ValueError("部署环境 CORS_ORIGINS 不能为空，请配置前端访问域名。")
 
 
 @lru_cache

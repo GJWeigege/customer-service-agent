@@ -297,7 +297,7 @@ class ChatService:
             session = await db.get(ChatSession, session_id)
             if session is None:
                 raise HTTPException(status_code=404, detail="会话不存在。")
-            if session.user_id and session.user_id != user_id:
+            if session.user_id != user_id:
                 raise HTTPException(status_code=403, detail="无权访问其他用户会话。")
             return session
         session = ChatSession(user_id=user_id)

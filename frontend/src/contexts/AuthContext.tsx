@@ -37,7 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const profile = await fetchMe(token);
         setMe(profile);
-        setPermissionMatrix(await fetchPermissionMatrix());
+        setPermissionMatrix(await fetchPermissionMatrix(token));
       } catch (err) {
         setAuthError((err as Error).message);
         localStorage.removeItem("token");
@@ -52,7 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("token", result.access_token);
     setToken(result.access_token);
     setMe(result.user);
-    setPermissionMatrix(await fetchPermissionMatrix());
+    setPermissionMatrix(await fetchPermissionMatrix(result.access_token));
     setAuthError("");
   }
 
@@ -103,6 +103,7 @@ export function usePermissions() {
     canSendChat: permissions.has("chat:send"),
     canManageOwnSession: permissions.has("session:manage:own"),
     canManageAllSession: permissions.has("session:manage:all"),
+    canViewKnowledge: permissions.has("knowledge:read"),
     canManageKnowledge: permissions.has("knowledge:write"),
     canReindexKnowledge: permissions.has("knowledge:reindex"),
     canManageUsers: permissions.has("user:manage"),

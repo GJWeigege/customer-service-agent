@@ -52,6 +52,40 @@ async def test_get_or_create_session_returns_404_for_missing_id():
 
 
 @pytest.mark.asyncio
+async def test_get_or_create_session_rejects_other_users_session():
+    llm = DummyLLM()
+    rag = RagService(llm_client=llm)
+    service = ChatService(llm_client=llm, rag_service=rag)
+    db = MagicMock()
+    session_id = uuid.uuid4()
+    db.get = AsyncMock(
+        return_value=type("Session", (), {"user_id": "owner-1", "id": session_id})()
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await service._get_or_create_session(db, session_id, "other-user")
+
+    assert exc.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_get_or_create_session_rejects_unowned_session_with_null_user_id():
+    llm = DummyLLM()
+    rag = RagService(llm_client=llm)
+    service = ChatService(llm_client=llm, rag_service=rag)
+    db = MagicMock()
+    session_id = uuid.uuid4()
+    db.get = AsyncMock(
+        return_value=type("Session", (), {"user_id": None, "id": session_id})()
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await service._get_or_create_session(db, session_id, "user-1")
+
+    assert exc.value.status_code == 403
+
+
+@pytest.mark.asyncio
 async def test_get_or_create_session_creates_when_id_is_none():
     llm = DummyLLM()
     rag = RagService(llm_client=llm)
